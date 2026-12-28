@@ -86,7 +86,11 @@ export function rolSegunCargo(cargo: string | null): Rol {
 async function agentesDelCRM(): Promise<Agent[]> {
   const dominio = env('ALTERESTATE_DOMAIN') || 'villanisainmobiliaria.com';
   const res = await fetch('https://secure.alterestate.com/api/v1/agents/', {
-    headers: { domain: dominio, Accept: 'application/json' },
+    headers: {
+      domain: dominio,
+      Accept: 'application/json',
+      ...(env('ALTERESTATE_PUBLIC_TOKEN') ? { aetoken: env('ALTERESTATE_PUBLIC_TOKEN')!.trim() } : {}),
+    },
     signal: AbortSignal.timeout(12_000),
   });
   if (!res.ok) throw new Error(`AlterEstate respondió ${res.status} al pedir los usuarios.`);

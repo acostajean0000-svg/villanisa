@@ -9,6 +9,7 @@
  */
 
 import { corregir } from './correcciones';
+import { env } from './auth';
 
 const API = 'https://secure.alterestate.com/api/v1';
 const DOMAIN = import.meta.env.ALTERESTATE_DOMAIN || 'villanisainmobiliaria.com';
@@ -78,7 +79,19 @@ export interface Agent {
 
 /* ------------------------------------------------------------- utilidades */
 
-const headers = { domain: DOMAIN, Accept: 'application/json' };
+/**
+ * Desde la v1.2 de la API (noviembre de 2026) la lectura exige el token
+ * público en `aetoken`; sin él responde 404, no 401. Se sigue mandando
+ * `domain` por si alguna ruta aún lo usa.
+ * El token está en AlterEstate → Ajustes → Public API Token.
+ */
+const TOKEN = (env('ALTERESTATE_PUBLIC_TOKEN') ?? '').trim();
+if (!TOKEN) console.warn('[alterestate] falta ALTERESTATE_PUBLIC_TOKEN: la API responderá 404');
+const headers: Record<string, string> = {
+  domain: DOMAIN,
+  Accept: 'application/json',
+  ...(TOKEN ? { aetoken: TOKEN } : {}),
+};
 
 /** GET con reintentos: un build no debe caerse por un fallo transitorio de red. */
 async function get<T>(path: string, tries = 3): Promise<T | null> {
@@ -207,6 +220,7 @@ export async function getAllProperties(): Promise<PropertyListItem[]> {
      */
     if (all.length === 0) {
       throw new Error(
+        (TOKEN ? '' : 'Falta la variable ALTERESTATE_PUBLIC_TOKEN en Vercel. ') +
         'AlterEstate no devolvió ninguna propiedad. Se aborta el build para no publicar un sitio vacío.'
       );
     }

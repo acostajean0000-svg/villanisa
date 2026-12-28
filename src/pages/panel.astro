@@ -27,7 +27,7 @@ export const prerender = false;
  * ejecución, mientras que `import.meta.env` se resuelve al construir. Sin
  * esta doble lectura, marcar la clave como sensible la dejaría vacía.
  */
-import { verificarBasic, RETO } from '../lib/auth';
+import { verificarBasic, RETO, env } from '../lib/auth';
 
 /**
  * La misma puerta que /api/contenido, en un solo sitio.
@@ -52,6 +52,10 @@ if (!veredicto.ok && veredicto.motivo === 'sin-clave') {
 if (!veredicto.ok) return new Response('Acceso restringido', { status: 401, headers: RETO });
 
 Astro.response.headers.set('Cache-Control', 'no-store');
+
+// Token PÚBLICO de lectura (AlterEstate lo llama así); se entrega solo a quien
+// ya pasó la clave del panel, porque el inventario se lee desde el navegador.
+const aetoken = (env('ALTERESTATE_PUBLIC_TOKEN') ?? '').trim();
 ---
 
 <Base
@@ -76,7 +80,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         Ruleta de asesores
       </a>
     </nav>
-    <p id="estado" class="mt-4 text-[0.9rem] text-[var(--text-mute)]" role="status" aria-live="polite">
+    <p id="estado" data-aetoken={aetoken} class="mt-4 text-[0.9rem] text-[var(--text-mute)]" role="status" aria-live="polite">
       Cargando inventario…
     </p>
   </section>
@@ -153,7 +157,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 <script>
   const API = 'https://secure.alterestate.com/api/v1';
   const DOMAIN = 'villanisainmobiliaria.com';
-  const cab = { domain: DOMAIN, Accept: 'application/json' };
+  const aetoken = document.getElementById('estado')?.dataset.aetoken ?? '';
+  const cab: Record<string, string> = { domain: DOMAIN, Accept: 'application/json', ...(aetoken ? { aetoken } : {}) };
 
   const $ = (s: string) => document.querySelector(s) as HTMLElement;
   const num = (n: number) => n.toLocaleString('es-DO');

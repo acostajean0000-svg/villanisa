@@ -17,6 +17,7 @@ npm run build          # genera dist/
 | Variable | Para qué | Dónde |
 |---|---|---|
 | `ALTERESTATE_DOMAIN` | Identifica la empresa ante la API (lectura de propiedades) | Build |
+| `ALTERESTATE_PUBLIC_TOKEN` | Token público de lectura (AlterEstate → Ajustes → Public API Token). Obligatorio desde la API v1.2: sin él responde 404 y el build se aborta | Build y ejecución |
 | `ALTERESTATE_API_KEY` | Envío de leads al CRM. **Nunca exponer al cliente** | Solo servidor · sensible |
 | `ALTERESTATE_ROUND_ROBIN_UID` | Regla de reparto por turnos para los leads sin asesor | Solo servidor |
 | `ALTERESTATE_VIA_ID` | Vía propia del sitio, para separarlo de villanisainmobiliaria.com | Solo servidor |
