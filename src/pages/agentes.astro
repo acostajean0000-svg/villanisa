@@ -17,6 +17,9 @@ const formatearTel = (raw: string) => {
   const d = raw.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : raw.trim();
 };
+
+const iniciales = (n: string) =>
+  n.trim().split(/\s+/).slice(0, 2).map((x) => x[0]?.toUpperCase() ?? '').join('') || 'V';
 ---
 
 <Base title="Nuestros agentes" description={descripcion}>
@@ -42,7 +45,7 @@ const formatearTel = (raw: string) => {
         <div class="grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
           {agentes.map((a) => (
             <article class="reveal">
-              {a.avatar && (
+              {a.avatar ? (
                 <img
                   src={aeImage(a.avatar, 600, { height: 600, fit: 'cover' })}
                   alt={a.full_name ?? 'Agente de Villanisa'}
@@ -52,6 +55,13 @@ const formatearTel = (raw: string) => {
                   decoding="async"
                   class="aspect-square w-full rounded-[var(--radius-card)] object-cover"
                 />
+              ) : (
+                <div
+                  class="flex aspect-square w-full items-center justify-center rounded-[var(--radius-card)] bg-[var(--color-brand-50)] font-[family-name:var(--font-display)] text-[3.5rem] text-[var(--color-brand-500)]"
+                  aria-hidden="true"
+                >
+                  {iniciales(a.full_name ?? '')}
+                </div>
               )}
               <h2 class="mt-4 text-[1.25rem]">{a.full_name}</h2>
               {a.position && <p class="mt-0.5 text-[0.85rem] text-[var(--text-mute)]">{a.position}</p>}
@@ -62,7 +72,17 @@ const formatearTel = (raw: string) => {
                 />
               )}
               <div class="mt-4 flex flex-wrap gap-2">
-                {/* WhatsApp retirado hasta que exista el reparto por turnos. */}
+                {(a.email || a.uid) && (
+                  <button
+                    type="button"
+                    class="btn btn-whatsapp !px-4 !py-2 !text-[0.85rem]"
+                    data-wa
+                    data-wa-agente={a.email || a.uid}
+                    data-wa-nombre={a.full_name}
+                  >
+                    WhatsApp
+                  </button>
+                )}
                 {a.phone && (
                   <a href={`tel:+1${a.phone.replace(/\D/g, '').replace(/^1/, '')}`} class="btn btn-ghost !px-4 !py-2 !text-[0.85rem]">
                     {formatearTel(a.phone)}

@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { env } from '../../lib/auth';
 import { guardarLead, marcarCRM, almacenConfigurado, type LeadNuevo } from '../../lib/leads';
-import { siguienteAsesor, marcarRefRechazada } from '../../lib/ruleta';
+import { enlaceWhatsApp } from '../../lib/crm';
+import { asesorElegido, siguienteAsesor, marcarRefRechazada } from '../../lib/ruleta';
 
 // Esta ruta corre en el servidor (función de Vercel), no en el navegador.
 // Es lo que permite que la API key del CRM nunca llegue al cliente.
@@ -19,6 +20,9 @@ interface Payload {
   /** Slug de la ciudad de la propiedad, para el reparto por zona. */
   property_zona?: string;
   agent_ref?: string;
+  /** Asesor elegido por el visitante en /agentes/ (solo WhatsApp). */
+  agente_elegido?: string;
+  canal?: string;
   form_name?: string;
   website?: string; // honeypot
   page_url?: string;
@@ -56,7 +60,12 @@ export const POST: APIRoute = async ({ request }) => {
   const phone = recortar(body.phone, 40);
 
   if (full_name.length < 3) return bad('Nombre inválido');
-  if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) return bad('Correo inválido');
+  /**
+   * Por WhatsApp el correo no hace falta: la conversación sigue en el
+   * teléfono, y pedirlo solo espanta. En los formularios sigue siendo exigido.
+   */
+  const porWhatsApp = body.canal === 'whatsapp';
+  if (!(porWhatsApp && !email) && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) return bad('Correo inválido');
   if (phone.replace(/\D/g, '').length < 7) return bad('Teléfono inválido');
 
   const apiKey = env('ALTERESTATE_API_KEY');
@@ -113,7 +122,9 @@ export const POST: APIRoute = async ({ request }) => {
   const zona = /^[a-z0-9-]{2,60}$/.test(recortar(body.property_zona, 60))
     ? recortar(body.property_zona, 60)
     : '';
-  const turno = await siguienteAsesor(zona || null);
+  const elegidoBruto = porWhatsApp ? recortar(body.agente_elegido, 160) : '';
+  const elegido = esRefValida(elegidoBruto) ? await asesorElegido(elegidoBruto) : null;
+  const turno = elegido ?? (await siguienteAsesor(zona || null));
 
   /**
    * `related` solo si el asesor tiene referencia en AlterEstate. Si no la
@@ -155,7 +166,7 @@ export const POST: APIRoute = async ({ request }) => {
     asesor_ref: asesor || undefined,
     asesor_id: turno?.id,
     asignado_a: turno
-      ? `ruleta: ${turno.nombre}`
+      ? `${elegido ? 'elegido' : 'ruleta'}: ${turno.nombre}`
       : ruletaSitio
         ? 'round_robin'
         : 'dueño de la clave',
@@ -192,7 +203,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   const lead: Record<string, unknown> = {
     full_name,
-    email,
+    ...(email ? { email } : {}),
     phone,
     notes: notasCRM,
     form_name: body.form_name ?? 'web',
@@ -213,9 +224,25 @@ export const POST: APIRoute = async ({ request }) => {
    * tenemos su contacto guardado, mostrarle un error solo consigue que se
    * vaya a otra inmobiliaria mientras nosotros sí tenemos su teléfono.
    */
+  const saludo = [
+    `Hola${turno ? ` ${turno.nombre.split(' ')[0]}` : ''}, soy ${full_name}.`,
+    body.property_name ? `Me interesa: ${recortar(body.property_name, 200)}` : 'Quiero información.',
+    propiedad && /^https:\/\/(www\.)?villanisa\.com\.do\//.test(String(body.page_url ?? ''))
+      ? recortar(body.page_url, 300).split(/[?#]/)[0]
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const extra = porWhatsApp
+    ? {
+        whatsapp: enlaceWhatsApp(turno?.telefono ?? undefined, saludo),
+        asesor: turno?.nombre ?? null,
+      }
+    : {};
+
   const responder = (guardado: boolean, enCRM: boolean) =>
     guardado || enCRM
-      ? new Response(JSON.stringify({ ok: true }), {
+      ? new Response(JSON.stringify({ ok: true, ...extra }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
@@ -279,10 +306,12 @@ export const POST: APIRoute = async ({ request }) => {
     if (res.status === 400 && turno?.ae_ref) {
       const detalle = (await res.text()).slice(0, 300);
       console.warn('[lead] AlterEstate rechazó a', turno.ae_ref, '—', detalle);
-      await marcarRefRechazada(turno.id, `HTTP 400: ${detalle}`);
       const { related, ...sinAsesor } = lead as Record<string, unknown> & { related?: string };
       res = await enviar(ruletaSitio ? { ...sinAsesor, round_robin: ruletaSitio } : sinAsesor);
       if (res.ok) {
+        // Solo si sin él entra: si también falla, el problema era otro dato
+        // y sacarlo de la ruleta castigaría a quien no tiene culpa.
+        await marcarRefRechazada(turno.id, `HTTP 400: ${detalle}`);
         if (idPropio) {
           await marcarCRM(
             idPropio,

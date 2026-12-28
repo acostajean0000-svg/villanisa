@@ -8,6 +8,8 @@
  * Docs: https://dev.alterestate.com
  */
 
+import { corregir } from './correcciones';
+
 const API = 'https://secure.alterestate.com/api/v1';
 const DOMAIN = import.meta.env.ALTERESTATE_DOMAIN || 'villanisainmobiliaria.com';
 const COUNTRY_RD = 149;
@@ -108,6 +110,53 @@ async function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return value;
 }
 
+/* ------------------------------------------------------- limpieza de origen */
+
+/** Campos donde un número negativo solo puede ser un error de carga. */
+const CANTIDADES = [
+  'room', 'bathroom', 'half_bathrooms', 'parkinglot', 'property_area', 'terrain_area',
+  'floor_level', 'total_floors', 'year_construction', 'sale_price', 'rent_price',
+] as const;
+
+/**
+ * Sanea una propiedad al entrar, no en cada plantilla.
+ *
+ * El sitio publicó tarjetas con "-3 hab · -2 baños · -89 m²". Filtrarlo solo
+ * en la tarjeta dejaba el error en la ficha, el título y el schema. Aquí
+ * queda en null y el resto del código ya sabe tratar un dato ausente.
+ */
+export function sanear<T extends PropertyListItem>(p: T): T {
+  const out = { ...p } as Record<string, unknown>;
+  for (const k of CANTIDADES) if (Number(out[k]) < 0) out[k] = null;
+  for (const k of ['name', 'sector', 'city']) out[k] = corregir(out[k] as string | null);
+  return out as T;
+}
+
+/**
+ * ¿Esta persona vende? Recepción y asistencia tienen usuario en el CRM pero
+ * no son asesores: no van en el directorio ni en el conteo de la portada.
+ */
+export function esAsesor(a: Agent): boolean {
+  if (/recepci[oó]n|recepcionista|asistente|asistencia/i.test(a.position ?? '')) return false;
+  return !/^villanisa( group)?$/i.test((a.full_name ?? '').trim());
+}
+
+/** Enlaces que sí pueden aparecer en la biografía de un asesor. */
+const ENLACE_PROPIO =
+  /^https?:\/\/([\w-]+\.)*(villanisa\.com\.do|villanisainmobiliaria\.com|instagram\.com|facebook\.com|linkedin\.com|wa\.me)([/?#]|$)/i;
+
+function sanearAgente(a: Agent): Agent {
+  const bio = corregir(a.bio);
+  // Una biografía que enlaza a un sitio ajeno es un texto copiado de ese sitio.
+  const ajena = (bio?.match(/https?:\/\/[^\s"'<>]+/gi) ?? []).some((u) => !ENLACE_PROPIO.test(u));
+  return {
+    ...a,
+    bio: ajena ? undefined : bio,
+    // "gmail.com.do" no existe: mejor sin botón que un correo que rebota.
+    email: /@(gmail|hotmail|outlook|yahoo)\.com\.do$/i.test(a.email ?? '') ? undefined : a.email,
+  };
+}
+
 /* ------------------------------------------------------------- consultas */
 
 interface Paged<T> {
@@ -134,7 +183,7 @@ export async function getAllProperties(): Promise<PropertyListItem[]> {
       for (const p of page.results ?? []) {
         if (p?.uid && !seen.has(p.uid)) {
           seen.add(p.uid);
-          all.push(p);
+          all.push(sanear(p));
         }
       }
       url = page.next;
@@ -167,16 +216,18 @@ export async function getAllProperties(): Promise<PropertyListItem[]> {
 }
 
 export async function getProperty(slug: string): Promise<PropertyDetail | null> {
-  return cached(`prop:${slug}`, () =>
-    get<PropertyDetail>(`/properties/view/${encodeURIComponent(slug)}/`)
-  );
+  return cached(`prop:${slug}`, async () => {
+    const p = await get<PropertyDetail>(`/properties/view/${encodeURIComponent(slug)}/`);
+    return p && sanear(p);
+  });
 }
 
 export async function getAgents(): Promise<Agent[]> {
   return cached('agents', async () => {
     const data = await get<Agent[] | Paged<Agent>>('/agents/');
     if (!data) return [];
-    return Array.isArray(data) ? data : (data.results ?? []);
+    const todos = Array.isArray(data) ? data : (data.results ?? []);
+    return todos.filter(esAsesor).map(sanearAgente);
   });
 }
 
@@ -326,6 +377,20 @@ export function precioMostrable(p: PropertyListItem, tasa: number): number | nul
     ? [SUELO_PRECIO_USD, TOPE_PRECIO_USD]
     : [SUELO_ALQUILER_USD, TOPE_ALQUILER_USD];
   return usd >= suelo && usd <= tope ? amount : null;
+}
+
+/**
+ * El mismo precio en la otra moneda, para poder comparar fichas en RD$ con
+ * fichas en US$. Redondeado: es una referencia a la tasa del día del build.
+ */
+export function precioEquivalente(p: PropertyListItem, tasa: number): string | null {
+  const monto = precioMostrable(p, tasa);
+  if (monto === null) return null;
+  const enPesos = priceOf(p).currency === 'DOP';
+  const otro = enPesos ? monto / tasa : monto * tasa;
+  const paso = otro >= 100_000 ? 1_000 : otro >= 10_000 ? 100 : 10;
+  const base = formatPrice(Math.round(otro / paso) * paso, enPesos ? 'USD' : 'DOP');
+  return isForSale(p) ? base : `${base}/mes`;
 }
 
 /** Rango creíble para una renta mensual en RD. */

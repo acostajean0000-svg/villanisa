@@ -1,0 +1,158 @@
+---
+/**
+ * WhatsApp con registro previo.
+ *
+ * Un enlace a wa.me abre una conversación que nadie registra ni reparte, y por
+ * eso el botón estuvo retirado. Este pide nombre y teléfono, crea el lead con
+ * /api/lead (que decide a quién le toca) y entonces abre el WhatsApp de ese
+ * asesor con el mensaje escrito.
+ *
+ * Cualquier elemento con `data-wa` abre el diálogo. Atributos opcionales:
+ * data-wa-uid, -propiedad, -zona, -ficha (asesor que cargó la propiedad),
+ * -agente y -nombre (asesor elegido en /agentes/).
+ */
+export interface Props {
+  flotante?: boolean;
+}
+const { flotante = true } = Astro.props;
+const campo =
+  'w-full rounded-xl border border-[var(--border-control)] bg-[var(--surface)] px-4 py-3 text-[1rem] outline-none focus:border-[var(--color-brand-500)]';
+---
+
+{
+  flotante && (
+    <>
+      <button
+        type="button"
+        data-wa
+        data-wa-flotante
+        aria-label="Escribir por WhatsApp"
+        class="btn-whatsapp fixed right-4 bottom-4 z-40 flex size-14 cursor-pointer items-center justify-center rounded-full shadow-lg sm:right-6 sm:bottom-6"
+      >
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3L3 21Z" />
+          <path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.8-2.2-1-1 .9a5 5 0 0 1-2.4-2.4l.9-1-1-2.2L9 8.5Z" />
+        </svg>
+      </button>
+
+      <dialog id="wa" aria-labelledby="wa-titulo" class="m-auto w-[min(92vw,26rem)] rounded-[var(--radius-card)] bg-[var(--surface-raised)] p-7 text-[var(--text)] backdrop:bg-black/50">
+        <form id="wa-form" novalidate>
+          <div class="flex items-start justify-between gap-4">
+            <h2 id="wa-titulo" class="text-[1.35rem] leading-tight">Hablemos por WhatsApp</h2>
+            <button type="button" id="wa-x" aria-label="Cerrar" class="-mt-1 cursor-pointer px-2 text-[1.5rem] leading-none text-[var(--text-mute)]">×</button>
+          </div>
+          <p id="wa-sub" class="mt-2 text-[0.9rem] text-[var(--text-soft)]" />
+
+          <div class="mt-5 space-y-3">
+            <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" />
+            <label class="block text-[0.85rem]">
+              Nombre
+              <input name="full_name" autocomplete="name" class={`${campo} mt-1`} />
+            </label>
+            <label class="block text-[0.85rem]">
+              Tu número de WhatsApp
+              <input name="phone" type="tel" autocomplete="tel" class={`${campo} mt-1`} />
+            </label>
+          </div>
+
+          <button type="submit" id="wa-ir" class="btn btn-whatsapp mt-5 w-full">Abrir WhatsApp</button>
+          <p id="wa-msg" class="mt-3 text-[0.85rem]" role="status" aria-live="polite" />
+          <p class="mt-3 text-[0.75rem] leading-relaxed text-[var(--text-mute)]">
+            Al continuar aceptas que un asesor de Villanisa te contacte. No compartimos tus datos con terceros.
+          </p>
+        </form>
+      </dialog>
+    </>
+  )
+}
+
+<script>
+  const dlg = document.getElementById('wa') as HTMLDialogElement | null;
+
+  if (!dlg) {
+    // Páginas internas: sin diálogo, los botones del pie no harían nada.
+    document.querySelectorAll<HTMLElement>('[data-wa]').forEach((b) => b.remove());
+  } else {
+    const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const form = $<HTMLFormElement>('wa-form');
+    const ir = $<HTMLButtonElement>('wa-ir');
+    const msg = $('wa-msg');
+    // En una ficha, el botón flotante habla de esa misma propiedad.
+    const ficha = document.querySelector<HTMLElement>('[data-wa-uid]');
+    let origen: DOMStringMap = {};
+
+    const decir = (t: string, error = false) => {
+      msg.textContent = t;
+      msg.style.color = error ? '#b42323' : 'var(--text-soft)';
+    };
+
+    document.querySelectorAll<HTMLElement>('[data-wa]').forEach((b) =>
+      b.addEventListener('click', () => {
+        origen = !b.dataset.waAgente && ficha ? ficha.dataset : b.dataset;
+        $('wa-sub').textContent = origen.waNombre
+          ? `Le avisamos a ${origen.waNombre} y seguimos en WhatsApp.`
+          : origen.waPropiedad
+            ? `Sobre: ${origen.waPropiedad}`
+            : 'Te conectamos con el asesor de turno.';
+        decir('');
+        ir.disabled = false;
+        ir.textContent = 'Abrir WhatsApp';
+        dlg.showModal();
+      })
+    );
+    $('wa-x').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(form)) as Record<string, string>;
+      if (d.full_name.trim().length < 3) return decir('Escribe tu nombre.', true);
+      if (d.phone.replace(/\D/g, '').length < 10) return decir('Escribe tu número completo, con el 809, 829 o 849.', true);
+
+      ir.disabled = true;
+      ir.textContent = 'Un momento…';
+      const params = new URLSearchParams(location.search);
+      for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
+        const v = params.get(k);
+        if (v) d[k] = v;
+      }
+
+      try {
+        const res = await fetch('/api/lead', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...d,
+            canal: 'whatsapp',
+            form_name: 'whatsapp',
+            property_uid: origen.waUid ?? '',
+            property_name: origen.waPropiedad ?? '',
+            property_zona: origen.waZona ?? '',
+            agent_ref: origen.waFicha ?? '',
+            agente_elegido: origen.waAgente ?? '',
+            page_url: location.href,
+          }),
+        });
+        const r = await res.json();
+        if (!res.ok || !r.ok) throw new Error();
+        (window as any).dataLayer?.push({ event: 'lead_enviado', form: 'whatsapp' });
+        if (r.whatsapp) {
+          decir(r.asesor ? `Te atiende ${r.asesor}. Abriendo WhatsApp…` : 'Abriendo WhatsApp…');
+          ir.disabled = false;
+          ir.textContent = 'Abrir WhatsApp';
+          // En la misma pestaña: tras un await, window.open lo bloquea el navegador.
+          location.href = r.whatsapp;
+        } else {
+          decir('¡Recibido! Un asesor te escribe a ese número.');
+          ir.textContent = 'Enviado';
+        }
+      } catch {
+        decir('No pudimos conectar. Llámanos al 809-328-3379 y te atendemos.', true);
+        ir.disabled = false;
+        ir.textContent = 'Abrir WhatsApp';
+      }
+    });
+  }
+</script>

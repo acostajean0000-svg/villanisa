@@ -328,6 +328,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     });
     const avenida = props.filter((p) => /^(aut\.?|autopista|av\.?|avenida|prolongaci[oó]n|carretera)/i.test(p.sector ?? ''));
 
+    const negativos = props.filter((p) =>
+      [p.room, p.bathroom, p.property_area, (p as any).parkinglot, p.sale_price, p.rent_price].some((n) => Number(n) < 0));
+
     $('#kpis').innerHTML = [
       tarjeta('Propiedades', num(total)),
       tarjeta('Precio mediano', dinero(mediana), 'normalizado a USD'),
@@ -344,6 +347,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         'Una ficha sin foto prácticamente no recibe clics. Es lo primero a corregir.'),
       bloqueProblema('Precio imposible — ceros de más', precioImposible,
         'Convertido a dólares supera los 10 millones. Casi siempre es un error de tecleo en el CRM. Como el listado ordena por precio, estos errores se quedaban con el primer lugar de la página.'),
+      bloqueProblema('Números negativos', negativos,
+        'Habitaciones, baños, metros o precio con signo menos. El sitio ya no los muestra, pero la ficha queda sin ese dato hasta corregirlo en AlterEstate.'),
       bloqueProblema('Sin precio publicado', sinPrecio,
         'Quedan fuera de todos los filtros por presupuesto y no aparecen con precio en Google.'),
       bloqueProblema('Nombre genérico o demasiado corto', nombrePobre,

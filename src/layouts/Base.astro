@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import WhatsAppLead from '../components/WhatsAppLead.astro';
 
 export interface Props {
   title: string;
@@ -120,6 +121,7 @@ const schemas = [orgSchema, ...(Array.isArray(schema) ? schema : schema ? [schem
       <slot />
     </main>
     <Footer />
+    <WhatsAppLead flotante={!noindex} />
 
     <script is:inline>
       // Revelado progresivo. 12 líneas en lugar de una librería de animación.

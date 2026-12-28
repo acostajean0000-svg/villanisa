@@ -7,6 +7,8 @@ import BuscadorPortada from '../components/BuscadorPortada.astro';
 import BannerPromo from '../components/BannerPromo.astro';
 import { getAllProperties, getZonasConDatos, type ZonaPublicada, getTasaDOP, usdOf, precioPlausible } from '../lib/alterestate';
 
+import { ANOS } from '../lib/marca';
+
 const props = await getAllProperties();
 const tasa = await getTasaDOP();
 
@@ -25,11 +27,11 @@ const zonas: ZonaPublicada[] = (await getZonasConDatos()).filter((z) => !z.esCiu
 const total = props.length;
 
 const descripcion =
-  'Inmobiliaria dominicana con más de 25 años vendiendo apartamentos, casas y villas en Santo Domingo, Punta Cana y todo el país. Asesores, no vendedores.';
+  `Inmobiliaria dominicana con ${ANOS} años vendiendo apartamentos, casas y villas en Santo Domingo, Punta Cana y todo el país. Asesores, no vendedores.`;
 
 const pilares = [
   {
-    t: '25 años, no 25 meses',
+    t: `${ANOS} años, no ${ANOS} meses`,
     d: 'Hemos acompañado compras en cada ciclo del mercado dominicano. Sabemos qué proyecto entrega a tiempo y cuál no.',
   },
   {
@@ -63,6 +65,7 @@ const pilares = [
       <div class="mt-9 flex flex-wrap gap-3">
         <a href="/propiedades/" class="btn btn-primary">Ver propiedades</a>
         <a href="/contacto/" class="btn btn-ghost">Quiero asesoría</a>
+        <button type="button" class="btn btn-whatsapp" data-wa>WhatsApp</button>
       </div>
     </div>
   </section>

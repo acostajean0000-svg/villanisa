@@ -1,4 +1,6 @@
 ---
+import { ANOS } from '../lib/marca';
+
 const year = new Date().getFullYear();
 
 const oficinas = [
@@ -52,11 +54,13 @@ const columnas = [
           class="h-12 w-auto"
         />
         <p class="mt-3 max-w-sm text-[0.95rem] leading-relaxed text-[var(--text-soft)]">
-          Más de 25 años acompañando a familias dominicanas a comprar bien.
+          {ANOS} años acompañando a familias dominicanas a comprar bien.
           Asesores, no vendedores.
         </p>
-        {/* WhatsApp retirado hasta que exista el reparto por turnos. */}
-        <a href="/contacto/" class="btn btn-ghost mt-6">Hablar con un asesor</a>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <button type="button" class="btn btn-whatsapp" data-wa>WhatsApp</button>
+          <a href="/contacto/" class="btn btn-ghost">Hablar con un asesor</a>
+        </div>
       </div>
 
       {

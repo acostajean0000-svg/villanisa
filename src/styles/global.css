@@ -159,6 +159,10 @@
   }
   .btn-ghost:hover { border-color: var(--text-mute); }
 
+  /* Verde oscuro de WhatsApp: con el claro, el texto blanco no se lee. */
+  .btn-whatsapp { background: #0b7a4b; color: #fff; }
+  .btn-whatsapp:hover { background: #096340; }
+
   /* Revelado al entrar en viewport, sin librerías */
   .reveal {
     opacity: 0;

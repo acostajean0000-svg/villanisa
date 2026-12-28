@@ -84,6 +84,37 @@ export async function siguienteAsesor(zona?: string | null): Promise<Asesor | nu
 }
 
 /**
+ * El asesor que el visitante eligió por su nombre en /agentes/.
+ *
+ * No gasta turno: nadie esperaba ese lead, lo trajo él. Devuelve null si no
+ * está en la tabla o no está disponible, y entonces reparte la ruleta.
+ */
+export async function asesorElegido(ref: string): Promise<Asesor | null> {
+  const cred = credenciales();
+  if (!cred || !ref) return null;
+  // Entre comillas: el punto y el '+' de un correo son sintaxis en PostgREST.
+  const v = `"${ref.replace(/["\\]/g, '')}"`;
+  const m = `"${ref.replace(/["\\]/g, '').toLowerCase()}"`;
+  const q = new URLSearchParams({
+    select: '*',
+    or: `(ae_ref.eq.${v},correo.eq.${v},ae_ref.eq.${m},correo.eq.${m})`,
+    limit: '1',
+  });
+  try {
+    const res = await fetch(`${cred.url}/rest/v1/asesores?${q}`, {
+      headers: cabeceras(cred.clave),
+      signal: AbortSignal.timeout(TIEMPO_LIMITE),
+    });
+    if (!res.ok) return null;
+    const a = ((await res.json()) as Asesor[])[0];
+    return a && a.activo && !(a.pausado_hasta && new Date(a.pausado_hasta) > new Date()) ? a : null;
+  } catch (err) {
+    console.error('[ruleta] error al buscar asesor:', (err as Error).message);
+    return null;
+  }
+}
+
+/**
  * AlterEstate rechazó la referencia de este asesor.
  *
  * Se marca para que deje de tocarle turno. Antes, un correo viejo arrastrado

@@ -36,6 +36,7 @@ const oficinas = [
           Escríbenos y te contactamos hoy
         </p>
         <LeadForm formName="contacto" />
+        <button type="button" class="btn btn-whatsapp mt-3 w-full" data-wa>Escribir por WhatsApp</button>
       </div>
     </div>
 
@@ -50,7 +51,6 @@ const oficinas = [
                 <a href={`tel:+${o.telHref}`} class="btn btn-ghost !px-4 !py-2 !text-[0.85rem]">
                   {o.tel}
                 </a>
-                {/* WhatsApp retirado hasta que exista el reparto por turnos. */}
               </div>
             </div>
           ))

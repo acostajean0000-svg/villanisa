@@ -11,6 +11,7 @@
  */
 import Base from '../../layouts/Base.astro';
 import PropertyCard from '../../components/PropertyCard.astro';
+import { ANOS } from '../../lib/marca';
 import LeadForm from '../../components/LeadForm.astro';
 import {
   getAllProperties,
@@ -123,7 +124,7 @@ const metaDesc = [
   `${lista.length} ${grupo.tipoPlural.toLowerCase()} en venta en ${zonaCompleta}`,
   desde ? `desde ${formatPrice(desde, 'USD')}` : '',
   precioM2 ? `Mediana ${formatPrice(precioM2, 'USD')}/m².` : '',
-  'Asesoría de Villanisa, 25 años en el mercado dominicano.',
+  `Asesoría de Villanisa, ${ANOS} años en el mercado dominicano.`,
 ].filter(Boolean).join(' ').slice(0, 158);
 
 /* ------------------------------- zonas relacionadas: enlazado interno real -

@@ -1,9 +1,10 @@
 ---
 import Base from '../layouts/Base.astro';
 import LeadForm from '../components/LeadForm.astro';
+import { ANOS } from '../lib/marca';
 
 const descripcion =
-  'Villanisa es una inmobiliaria dominicana con más de 25 años de trayectoria. Asesoramos compras de apartamentos, casas y villas en todo el país.';
+  `Villanisa es una inmobiliaria dominicana con ${ANOS} años de trayectoria. Asesoramos compras de apartamentos, casas y villas en todo el país.`;
 
 const valores = [
   { t: 'Transparencia', d: 'El precio, los gastos de cierre y los tiempos de entrega, dichos completos desde el principio.' },

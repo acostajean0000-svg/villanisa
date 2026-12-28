@@ -1,9 +1,8 @@
 ---
 import {
   precioPublico,
-  formatPrice,
+  precioEquivalente,
   imageOf,
-  priceOf,
   aeImage,
   aeSrcSet,
   getTasaDOP,
@@ -31,14 +30,15 @@ const { property: p, eager = false, tasa: tasaProp } = Astro.props;
  * que aquí se resuelve dentro. getTasaDOP() cachea, no cuesta nada.
  */
 const tasa = tasaProp ?? (await getTasaDOP());
-const { amount, currency } = priceOf(p);
+const equivalente = precioEquivalente(p, tasa);
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 const img = imageOf(p);
 const ubicacion = [p.sector, p.city].filter(Boolean).join(', ');
 
 const specs = [
   p.room ? `${p.room} hab` : null,
-  p.bathroom ? `${p.bathroom} baños` : null,
-  p.parkinglot ? `${p.parkinglot} parqueos` : null,
+  p.bathroom ? plural(p.bathroom, 'baño', 'baños') : null,
+  p.parkinglot ? plural(p.parkinglot, 'parqueo', 'parqueos') : null,
   p.property_area ? `${p.property_area} m²` : null,
 ].filter(Boolean) as string[];
 ---
@@ -62,7 +62,7 @@ const specs = [
           />
         ) : (
           <div class="flex h-full items-center justify-center text-[var(--text-mute)]">
-            <span class="text-sm">Sin imagen</span>
+            <span class="px-6 text-center text-sm">Pide las fotos a un asesor</span>
           </div>
         )
       }
@@ -95,9 +95,9 @@ const specs = [
         {precioPublico(p, tasa)}
       </p>
       {
-        currency === 'DOP' && amount && precioPublico(p, tasa) !== 'Precio a consultar' && (
+        equivalente && (
           <p class="mt-1 text-[0.78rem] text-[var(--text-mute)]">
-            ≈ {formatPrice(Math.round(amount / tasa), 'USD')}
+            ≈ {equivalente}
           </p>
         )
       }

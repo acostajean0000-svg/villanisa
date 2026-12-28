@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import PropertyCard from '../../components/PropertyCard.astro';
+import { ANOS } from '../../lib/marca';
 import {
   getAllProperties,
   priceOf,
@@ -61,7 +62,10 @@ const zonas = todasLasZonas.filter((z: ZonaPublicada) => !z.esCiudad);
 const ciudades_zonas = todasLasZonas.filter((z: ZonaPublicada) => z.esCiudad);
 
 const total = props.length;
-const descripcion = `${total} propiedades en venta en República Dominicana: apartamentos, casas, villas y proyectos en planos en Santo Domingo, Punta Cana y más. Villanisa, 25 años asesorando compradores.`;
+
+/** Tarjetas por tanda. Todas van en el HTML: Google las ve y el filtro no recarga. */
+const TANDA = 24;
+const descripcion = `${total} propiedades en venta en República Dominicana: apartamentos, casas, villas y proyectos en planos en Santo Domingo, Punta Cana y más. Villanisa, ${ANOS} años asesorando compradores.`;
 
 const schema = {
   '@context': 'https://schema.org',
@@ -90,8 +94,15 @@ const schema = {
 
   <!-- Filtros: sin framework, puro HTML + un script corto. La portada envía
        aquí sus parámetros, así que este es el ÚNICO motor de filtrado. -->
-  <section class="container-x sticky top-[76px] z-30 mt-10 border-y border-[var(--border)] bg-[var(--surface)]/95 py-4 backdrop-blur-xl">
+  <section class="container-x z-30 mt-10 md:sticky md:top-[76px] border-y border-[var(--border)] bg-[var(--surface)]/95 py-4 backdrop-blur-xl">
     <div class="flex flex-wrap items-center gap-2.5">
+      <input
+        id="f-q"
+        type="search"
+        aria-label="Buscar por nombre, sector o ciudad"
+        placeholder="Buscar sector, proyecto…"
+        class="w-full rounded-full border border-[var(--border-control)] bg-[var(--surface-raised)] px-4 py-2.5 text-[0.9rem] sm:w-[14rem]"
+      />
       <select id="f-op" aria-label="Operación" class="rounded-full border border-[var(--border-control)] bg-[var(--surface-raised)] px-4 py-2.5 text-[0.9rem]">
         <option value="">Comprar o alquilar</option>
         <option value="venta">Comprar ({enVentaN})</option>
@@ -138,6 +149,13 @@ const schema = {
         {BANDAS_PRECIO_USD.map((b) => <option value={b.v}>{b.l}</option>)}
       </select>
 
+      <select id="f-orden" aria-label="Ordenar" class="rounded-full border border-[var(--border-control)] bg-[var(--surface-raised)] px-4 py-2.5 text-[0.9rem]">
+        <option value="">Orden: destacadas</option>
+        <option value="precio-asc">Precio: menor a mayor</option>
+        <option value="precio-desc">Precio: mayor a menor</option>
+        <option value="recientes">Más recientes</option>
+      </select>
+
       <button id="f-reset" type="button" class="rounded-full px-3 py-2.5 text-[0.88rem] text-[var(--text-mute)] underline-offset-4 hover:underline">
         Limpiar
       </button>
@@ -149,11 +167,15 @@ const schema = {
   </section>
 
   <section class="container-x mt-12">
-    <div id="grid" class="grid gap-x-7 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+    <div id="grid" data-tanda={TANDA} class="grid gap-x-7 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
       {
         ordenadas.map((p, i) => (
           <div
             class="prop"
+            hidden={i >= TANDA}
+            data-i={i}
+            data-cid={p.cid ?? 0}
+            data-q={slugify([p.name, p.sector, p.city, p.category?.name].filter(Boolean).join(' '))}
             data-tipo={slugify(p.category?.name ?? '')}
             data-ciudad={slugify(p.city ?? '')}
             data-sector={slugify(p.sector ?? '')}
@@ -174,6 +196,12 @@ const schema = {
           </div>
         ))
       }
+    </div>
+
+    <noscript><style>.prop[hidden] {display: block !important}</style></noscript>
+
+    <div class="mt-14 text-center">
+      <button id="mas" type="button" class="btn btn-ghost" hidden={total <= TANDA}>Ver más propiedades</button>
     </div>
 
     <p id="vacio" hidden class="py-24 text-center text-[var(--text-soft)]">
@@ -237,10 +265,38 @@ const schema = {
   const banos = $('#f-banos') as HTMLSelectElement;
   const pmin = $('#f-pmin') as HTMLSelectElement;
   const pmax = $('#f-pmax') as HTMLSelectElement;
+  const orden = $('#f-orden') as HTMLSelectElement;
+  const q = $('#f-q') as HTMLInputElement;
+  const grid = $('#grid');
+  const mas = $('#mas') as HTMLButtonElement;
+  const TANDA = Number(grid.dataset.tanda);
+  let limite = TANDA;
   const count = $('#f-count');
   const vacio = $('#vacio');
   const items = [...document.querySelectorAll<HTMLElement>('.prop')];
-  const controles = [op, tipo, ciudad, sector, hab, banos, pmin, pmax];
+  const controles = [op, tipo, ciudad, sector, hab, banos, pmin, pmax, orden];
+
+  /** El mismo criterio que slugify() del servidor: sin tildes ni mayúsculas. */
+  const normal = (s: string) =>
+    s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+  /** Reordena las tarjetas. Las que no tienen precio van siempre al final. */
+  function ordenar() {
+    const n = (el: HTMLElement, k: string) => Number(el.dataset[k]);
+    const base = (a: HTMLElement, b: HTMLElement) => n(a, 'i') - n(b, 'i');
+    const porPrecio = (signo: number) => (a: HTMLElement, b: HTMLElement) => {
+      const pa = a.dataset.precio, pb = b.dataset.precio;
+      if (!pa || !pb) return (pa ? 0 : 1) - (pb ? 0 : 1) || base(a, b);
+      return signo * (Number(pa) - Number(pb)) || base(a, b);
+    };
+    items.sort(
+      orden.value === 'precio-asc' ? porPrecio(1)
+      : orden.value === 'precio-desc' ? porPrecio(-1)
+      : orden.value === 'recientes' ? (a, b) => n(b, 'cid') - n(a, 'cid')
+      : base
+    );
+    grid.append(...items);
+  }
 
   /**
    * El sector obedece a la ciudad: al elegir una, el select de sector se
@@ -273,6 +329,7 @@ const schema = {
   }
 
   function aplicar() {
+    const palabras = normal(q.value).split('-').filter(Boolean);
     acotarSectores();
     acotarPrecio();
     const min = pmin.value ? Number(pmin.value) : 0;
@@ -286,6 +343,7 @@ const schema = {
       const p = d.precio === '' || d.precio == null ? null : Number(d.precio);
       const filtraPrecio = Boolean(pmin.value || pmax.value);
       const ok =
+        palabras.every((w) => d.q!.includes(w)) &&
         (!op.value || d.venta === (op.value === 'venta' ? '1' : '0')) &&
         (!tipo.value || d.tipo === tipo.value) &&
         (!ciudad.value || d.ciudad === ciudad.value) &&
@@ -294,15 +352,21 @@ const schema = {
         (!banos.value || Number(d.banos) >= Number(banos.value)) &&
         (!filtraPrecio || (p !== null && p >= min && p <= max));
 
-      el.hidden = !ok;
       if (ok) visibles++;
+      el.hidden = !ok || visibles > limite;
     }
 
     count.textContent = `${visibles} ${visibles === 1 ? 'propiedad' : 'propiedades'}`;
     vacio.hidden = visibles > 0;
+    mas.hidden = visibles <= limite;
 
     // Refleja los filtros en la URL para que el usuario pueda compartirla
-    const params = new URLSearchParams();
+    // Se conservan los parámetros ajenos: borrar los utm_ de la dirección
+    // hacía que el formulario perdiera de qué campaña vino el contacto.
+    const params = new URLSearchParams(location.search);
+    for (const k of ['q', 'orden', 'op', 'tipo', 'ciudad', 'sector', 'hab', 'banos', 'pmin', 'pmax', 'precio']) params.delete(k);
+    if (q.value.trim()) params.set('q', q.value.trim());
+    if (orden.value) params.set('orden', orden.value);
     if (op.value) params.set('op', op.value);
     if (tipo.value) params.set('tipo', tipo.value);
     if (ciudad.value) params.set('ciudad', ciudad.value);
@@ -317,15 +381,34 @@ const schema = {
 
   function limpiar() {
     controles.forEach((el) => (el.value = ''));
+    q.value = '';
+    refrescar();
+  }
+
+  /** Cualquier cambio de criterio vuelve a la primera tanda. */
+  function refrescar() {
+    limite = TANDA;
+    ordenar();
     aplicar();
   }
 
-  controles.forEach((el) => el.addEventListener('change', aplicar));
+  controles.forEach((el) => el.addEventListener('change', refrescar));
+  let espera = 0;
+  q.addEventListener('input', () => {
+    clearTimeout(espera);
+    espera = window.setTimeout(refrescar, 150);
+  });
+  mas.addEventListener('click', () => {
+    limite += TANDA;
+    aplicar();
+  });
   $('#f-reset').addEventListener('click', limpiar);
   document.getElementById('vacio-reset')?.addEventListener('click', limpiar);
 
   // Estado inicial desde la URL (la portada enlaza con estos parámetros)
   const p = new URLSearchParams(location.search);
+  if (p.get('q')) q.value = p.get('q')!;
+  if (p.get('orden')) orden.value = p.get('orden')!;
   if (p.get('op')) op.value = p.get('op')!;
   if (p.get('tipo')) tipo.value = p.get('tipo')!;
   if (p.get('ciudad')) ciudad.value = p.get('ciudad')!;
@@ -341,6 +424,6 @@ const schema = {
     if (a && Number(a) > 0) pmin.value = a;
     if (b && Number(b) < 99999999) pmax.value = b;
   }
-  if ([...p.keys()].length) aplicar();
+  if ([...p.keys()].length) refrescar();
   else acotarSectores();
 </script>

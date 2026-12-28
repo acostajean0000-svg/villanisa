@@ -23,6 +23,8 @@ import {
   isForSale,
 } from '../lib/alterestate';
 
+import { ANOS } from '../lib/marca';
+
 const props = await getAllProperties();
 const tasa = await getTasaDOP();
 const zonas = (await getZonasConDatos()).filter((z) => !z.esCiudad);
@@ -40,7 +42,7 @@ const conBono = props.filter((p) =>
   /bono/i.test(`${p.name ?? ''} ${p.short_description ?? ''}`)
 ).length;
 const topZona = zonas[0] ?? null;
-const anos = new Date().getFullYear() - 1999;
+const anos = ANOS;
 
 interface Diapositiva {
   chip: string;
